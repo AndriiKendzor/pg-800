@@ -15,7 +15,6 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
@@ -26,6 +25,9 @@ SECRET_KEY = 'django-insecure-(46iuujj-3!d5ly2j0$ozf5yr_bw2z(=4y64f5gra3bqmqz_ab
 DEBUG = True
 
 ALLOWED_HOSTS = []
+
+# Custom user model (required to add fields like api_key directly on user)
+AUTH_USER_MODEL = "core.User"
 
 
 # Application definition
@@ -38,6 +40,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'core.apps.CoreConfig',
+    'register.apps.RegisterConfig',
 ]
 
 MIDDLEWARE = [
