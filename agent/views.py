@@ -7,9 +7,12 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.db.models import Max
 from django.views.decorators.http import require_GET, require_POST
 
+from core.models import Chat
 from core.models import DbServer, SqlQuery
+from .chat_agent import generate_db_agent_reply
 
 
 def _split_statements(sql: str) -> list[str]:
@@ -179,3 +182,83 @@ def fetch_more(request, server_name: str):
             "has_more": len(rows) == limit,
         }
     )
+
+
+@login_required(login_url="/login/")
+@require_GET
+def chat_sessions(request, server_name: str):
+    server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
+    # Distinct sessions ordered by last activity
+    qs = (
+        Chat.objects.filter(user=request.user, server=server)
+        .values("session_id")
+        .annotate(last_date=Max("date"))
+        .order_by("-last_date")
+    )
+    items = [{"session_id": str(r["session_id"]), "title": f"Chat {i+1}"} for i, r in enumerate(qs[:200])]
+    return JsonResponse({"items": items})
+
+
+@login_required(login_url="/login/")
+@require_POST
+def chat_new(request, server_name: str):
+    server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
+    sid = uuid.uuid4()
+    return JsonResponse({"session_id": str(sid)})
+
+
+@login_required(login_url="/login/")
+@require_GET
+def chat_messages(request, server_name: str, session_id):
+    server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
+    msgs = (
+        Chat.objects.filter(user=request.user, server=server, session_id=session_id)
+        .order_by("date", "id")
+        .values("id", "date", "user_message", "bot_message")
+    )
+    items = [
+        {"role": "user", "text": m["user_message"], "date": m["date"].isoformat()}
+        for m in msgs
+        if m["user_message"]
+    ]
+    # Interleave bot messages
+    out = []
+    for m in msgs:
+        if m["user_message"]:
+            out.append({"role": "user", "text": m["user_message"], "date": m["date"].isoformat()})
+        if m["bot_message"]:
+            out.append({"role": "assistant", "text": m["bot_message"], "date": m["date"].isoformat()})
+    return JsonResponse({"items": out})
+
+
+@login_required(login_url="/login/")
+@require_POST
+def chat_send(request, server_name: str, session_id):
+    server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
+    if server.embedding_status != "ready":
+        return JsonResponse({"error": "Embeddings not ready for this server."}, status=400)
+
+    text = (request.POST.get("message") or "").strip()
+    if not text:
+        return JsonResponse({"error": "message is required"}, status=400)
+
+    try:
+        reply = generate_db_agent_reply(request.user, server, str(session_id), text)
+    except Exception as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    # Store in DB
+    bot_text = reply.get("answer", "")
+    sql = reply.get("sql", "")
+    if sql:
+        bot_text = f"{bot_text}\n\nSQL:\n{sql}"
+
+    Chat.objects.create(
+        server=server,
+        user=request.user,
+        session_id=session_id,
+        user_message=text,
+        bot_message=bot_text,
+    )
+
+    return JsonResponse({"answer": reply.get("answer", ""), "sql": reply.get("sql", ""), "did_generate_sql": reply.get("did_generate_sql", False)})

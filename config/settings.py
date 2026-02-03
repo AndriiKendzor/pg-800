@@ -42,6 +42,10 @@ AUTH_USER_MODEL = "core.User"
 # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 PG800_FERNET_KEY = os.environ.get("PG800_FERNET_KEY", "")
 
+# Chat/Embeddings models (OpenAI-compatible)
+PG800_CHAT_MODEL = os.environ.get("PG800_CHAT_MODEL", "gpt-4o-mini")
+PG800_EMBED_MODEL = os.environ.get("PG800_EMBED_MODEL", "text-embedding-3-small")
+
 
 # Application definition
 

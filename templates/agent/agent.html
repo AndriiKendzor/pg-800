@@ -96,18 +96,80 @@
         </div>
       </main>
 
-      <!-- Right: chat placeholder -->
+      <!-- Right: chat -->
       <aside class="border-l border-white/10">
-        <div class="flex h-12 items-center justify-between px-4">
+        <div class="flex h-12 items-center justify-between gap-2 px-4">
           <div class="text-sm font-semibold">Chat</div>
-          <div class="text-xs text-white/50">coming soon</div>
+          <button id="newChatBtn" class="rounded-md border border-white/15 px-2 py-1 text-xs text-white/90 hover:border-white/30">
+            New chat
+          </button>
         </div>
-        <div class="h-[calc(100%-3rem)] p-4">
-          <div class="rounded-xl border border-white/15 bg-black p-4 text-sm text-white/70">
-            Chat UI placeholder. We’ll add functionality later.
+
+        <div class="border-b border-white/10 px-2 pb-2">
+          <div id="chatTabs" class="scrollbar flex gap-2 overflow-x-auto px-2 pt-2"></div>
+        </div>
+
+        <div class="grid h-[calc(100%-6rem)] grid-rows-[1fr_auto]">
+          <div id="chatMessages" class="scrollbar overflow-y-auto p-4">
+            <div class="text-sm text-white/60">Select a chat tab or create a new chat.</div>
+          </div>
+
+          <div class="border-t border-white/10 p-3">
+            <div class="flex gap-2">
+              <input
+                id="chatInput"
+                class="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                placeholder="Ask about the database…"
+              />
+              <button id="chatSendBtn" class="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60">
+                <span id="chatSendText">Send</span>
+                <span id="chatSendSpinner" class="hidden">
+                  <svg class="ml-2 inline-block h-4 w-4 animate-spin text-black" viewBox="0 0 24 24" fill="none">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" d="M4 12a8 8 0 0 1 8-8" stroke="currentColor" stroke-width="4" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+              </button>
+            </div>
+            <div id="chatHint" class="mt-2 text-xs text-white/60">
+              DB-only questions. Generated SQL will be inserted into the editor.
+            </div>
           </div>
         </div>
       </aside>
+    </div>
+
+    <!-- Save query modal -->
+    <div id="saveBackdrop" class="fixed inset-0 hidden bg-black/70"></div>
+    <div id="saveModal" class="fixed inset-0 hidden items-center justify-center p-6">
+      <div class="w-full max-w-md rounded-2xl border border-white/15 bg-black p-6 shadow-2xl shadow-white/10">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-semibold">Save query</h2>
+            <p class="mt-1 text-sm text-white/70">Enter a name for this query.</p>
+          </div>
+          <button type="button" class="text-white/70 hover:text-white" id="saveCloseBtn">✕</button>
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-sm text-white/80">Name</label>
+          <input
+            id="saveNameInput"
+            class="mt-1 w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+            placeholder="e.g. List projects"
+          />
+          <p class="mt-2 text-xs text-white/60">Tip: keep it short so it fits the sidebar.</p>
+        </div>
+
+        <div class="mt-6 flex items-center justify-end gap-3">
+          <button type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/90 hover:border-white/30" id="saveCancelBtn">
+            Cancel
+          </button>
+          <button type="button" class="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/90" id="saveConfirmBtn">
+            Save
+          </button>
+        </div>
+      </div>
     </div>
 
     {{ initial_queries|json_script:"initialQueries" }}
@@ -120,6 +182,12 @@
       let currentRunId = null;
       let currentResults = [];
       let currentAbort = null;
+
+      // Save modal state
+      let pendingSaveSql = null;
+      const saveModal = document.getElementById("saveModal");
+      const saveBackdrop = document.getElementById("saveBackdrop");
+      const saveNameInput = document.getElementById("saveNameInput");
 
       function getCookie(name) {
         const value = `; ${document.cookie}`;
@@ -337,28 +405,8 @@
         setRunError("");
         const sql = document.getElementById("sqlEditor").value.trim();
         if (!sql) return setRunError("Nothing to save.");
-        const name = prompt("Query name (optional):") || "";
-
-        const form = new FormData();
-        form.set("name", name);
-        form.set("sql_script", sql);
-
-        const res = await fetch(window.location.pathname + "save/", {
-          method: "POST",
-          body: form,
-          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
-        });
-        const data = await res.json();
-        if (!res.ok) return setRunError(data.error || "Failed to save");
-
-        // prepend
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25";
-        btn.dataset.queryId = data.id;
-        btn.innerHTML = `<div class="truncate text-sm font-semibold">${data.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${data.created_at}</div>`;
-        btn.addEventListener("click", () => loadQuery(data.id));
-        document.getElementById("queriesList").prepend(btn);
+        pendingSaveSql = sql;
+        openSaveModal();
       }
 
       async function loadQuery(id) {
@@ -418,6 +466,189 @@
       document.getElementById("saveBtn").addEventListener("click", saveSql);
       document.getElementById("newQueryBtn").addEventListener("click", () => {
         document.getElementById("sqlEditor").value = "";
+      });
+
+      // --- Chat state ---
+      let currentSessionId = null;
+
+      function renderChatTabs(items) {
+        const tabs = document.getElementById("chatTabs");
+        tabs.innerHTML = "";
+        items.forEach((it, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "shrink-0 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/90 hover:border-white/30";
+          btn.dataset.sid = it.session_id;
+          btn.textContent = it.title || `Chat ${idx + 1}`;
+          btn.addEventListener("click", () => selectChat(it.session_id));
+          tabs.appendChild(btn);
+        });
+        highlightActiveTab();
+      }
+
+      function highlightActiveTab() {
+        document.querySelectorAll("#chatTabs button").forEach((b) => {
+          const active = b.dataset.sid === currentSessionId;
+          b.classList.toggle("bg-white", active);
+          b.classList.toggle("text-black", active);
+        });
+      }
+
+      function appendMsg(role, text) {
+        const box = document.getElementById("chatMessages");
+        const wrap = document.createElement("div");
+        wrap.className = "mb-3";
+        const bubble = document.createElement("div");
+        bubble.className =
+          role === "user"
+            ? "ml-auto max-w-[85%] rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-sm text-white"
+            : "mr-auto max-w-[85%] rounded-xl border border-white/15 bg-black px-3 py-2 text-sm text-white/90";
+        bubble.textContent = text;
+        wrap.appendChild(bubble);
+        box.appendChild(wrap);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      async function loadSessions() {
+        const res = await fetch(window.location.pathname + "chat/sessions/");
+        const data = await res.json();
+        renderChatTabs(data.items || []);
+        if (!currentSessionId && data.items && data.items.length) {
+          await selectChat(data.items[0].session_id);
+        }
+      }
+
+      async function selectChat(sessionId) {
+        currentSessionId = sessionId;
+        highlightActiveTab();
+        const box = document.getElementById("chatMessages");
+        box.innerHTML = "";
+        const res = await fetch(window.location.pathname + "chat/" + sessionId + "/messages/");
+        const data = await res.json();
+        (data.items || []).forEach((m) => appendMsg(m.role, m.text));
+      }
+
+      async function newChat() {
+        const res = await fetch(window.location.pathname + "chat/new/", {
+          method: "POST",
+          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        });
+        const data = await res.json();
+        currentSessionId = data.session_id;
+        await loadSessions();
+        const box = document.getElementById("chatMessages");
+        box.innerHTML = "";
+        appendMsg("assistant", "New chat started. Ask a database question.");
+      }
+
+      async function sendChat() {
+        const input = document.getElementById("chatInput");
+        const msg = (input.value || "").trim();
+        if (!msg) return;
+        if (!currentSessionId) await newChat();
+        input.value = "";
+        appendMsg("user", msg);
+
+        const sendBtn = document.getElementById("chatSendBtn");
+        const sendText = document.getElementById("chatSendText");
+        const sendSpinner = document.getElementById("chatSendSpinner");
+        sendBtn.disabled = true;
+        sendText.textContent = "Thinking";
+        sendSpinner.classList.remove("hidden");
+
+        const form = new FormData();
+        form.set("message", msg);
+        const res = await fetch(window.location.pathname + "chat/" + currentSessionId + "/send/", {
+          method: "POST",
+          body: form,
+          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        });
+        const data = await res.json();
+        sendBtn.disabled = false;
+        sendText.textContent = "Send";
+        sendSpinner.classList.add("hidden");
+        if (!res.ok) {
+          appendMsg("assistant", data.error || "Error");
+          return;
+        }
+        appendMsg("assistant", data.answer || "");
+        if (data.sql) {
+          document.getElementById("sqlEditor").value = data.sql;
+          appendMsg("assistant", "SQL inserted into editor.");
+        }
+        await loadSessions();
+      }
+
+      document.getElementById("newChatBtn").addEventListener("click", newChat);
+      document.getElementById("chatSendBtn").addEventListener("click", sendChat);
+      document.getElementById("chatInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") sendChat();
+      });
+
+      loadSessions();
+
+      function openSaveModal() {
+        if (!saveModal) return;
+        saveNameInput.value = "";
+        saveModal.classList.remove("hidden");
+        saveModal.classList.add("flex");
+        saveBackdrop.classList.remove("hidden");
+        setTimeout(() => saveNameInput.focus(), 0);
+      }
+
+      function closeSaveModal() {
+        if (!saveModal) return;
+        saveModal.classList.add("hidden");
+        saveModal.classList.remove("flex");
+        saveBackdrop.classList.add("hidden");
+        pendingSaveSql = null;
+      }
+
+      async function confirmSaveModal() {
+        setRunError("");
+        const sql = pendingSaveSql;
+        if (!sql) return closeSaveModal();
+
+        const name = (saveNameInput.value || "").trim();
+        if (!name) {
+          setRunError("Please enter a name for the query.");
+          return;
+        }
+
+        const form = new FormData();
+        form.set("name", name);
+        form.set("sql_script", sql);
+
+        const res = await fetch(window.location.pathname + "save/", {
+          method: "POST",
+          body: form,
+          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setRunError(data.error || "Failed to save");
+          return;
+        }
+
+        // prepend
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25";
+        btn.dataset.queryId = data.id;
+        btn.innerHTML = `<div class="truncate text-sm font-semibold">${data.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${data.created_at}</div>`;
+        btn.addEventListener("click", () => loadQuery(data.id));
+        document.getElementById("queriesList").prepend(btn);
+
+        closeSaveModal();
+      }
+
+      // Modal bindings
+      document.getElementById("saveCloseBtn").addEventListener("click", closeSaveModal);
+      document.getElementById("saveCancelBtn").addEventListener("click", closeSaveModal);
+      document.getElementById("saveConfirmBtn").addEventListener("click", confirmSaveModal);
+      saveBackdrop.addEventListener("click", closeSaveModal);
+      document.addEventListener("keydown", (e) => {
+        if (!saveBackdrop.classList.contains("hidden") && e.key === "Escape") closeSaveModal();
       });
     </script>
   </body>
