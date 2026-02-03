@@ -63,7 +63,8 @@
       </aside>
 
       <!-- Middle: editor + results -->
-      <main class="flex min-h-0 flex-col">
+      <!-- min-w-0 is critical in CSS grid to prevent wide tables from expanding this column -->
+      <main class="flex min-h-0 min-w-0 flex-col overflow-x-hidden">
         <div class="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
           <div class="flex items-center gap-2">
             <button id="runBtn" class="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-black hover:bg-white/90">Run</button>
@@ -80,7 +81,7 @@
           </div>
         </div>
 
-        <div class="flex-1 min-h-0 overflow-hidden">
+        <div class="flex-1 min-h-0 overflow-hidden ">
           <div class="flex h-full min-h-0 flex-col overflow-hidden">
             <div class="h-[260px] shrink-0 border-b border-white/10 p-4">
               <textarea
@@ -91,7 +92,7 @@
               ></textarea>
             </div>
 
-            <div class="scrollbar flex-1 min-h-0 overflow-y-auto p-4" id="resultsArea">
+            <div class="scrollbar flex-1 min-h-0 w-full min-w-0 overflow-x-hidden overflow-y-auto p-4" id="resultsArea">
               <div id="runError" class="hidden rounded-lg border border-white/15 bg-white/5 p-3 text-sm text-red-200"></div>
               <div id="runInfo" class="mb-3 text-sm text-white/70">Results will appear here.</div>
               <div id="resultsTabs" class="mb-3 hidden flex flex-wrap gap-2"></div>
@@ -324,7 +325,8 @@
           }
 
           const block = document.createElement("div");
-          block.className = "mb-6 rounded-xl border border-white/15 bg-black";
+          // min-w-0 prevents child content (wide tables) from stretching the grid column.
+          block.className = "mb-6 min-w-0 rounded-xl border border-white/15 bg-black";
           block.dataset.idx = idx;
           block.dataset.resultBlock = "1";
           block.dataset.offset = r.rows.length;
@@ -335,16 +337,18 @@
           header.innerHTML = `<div class="text-sm font-semibold">Result #${idx + 1}</div><div class="text-xs text-white/60">${r.rows.length} rows loaded</div>`;
 
           const tableWrap = document.createElement("div");
-          tableWrap.className = "scrollbar max-h-96 overflow-auto";
+          // Wide results: keep full width and allow horizontal scrolling when columns don't fit.
+          tableWrap.className = "scrollbar max-h-96 max-w-full overflow-x-auto overflow-y-auto";
 
           const table = document.createElement("table");
-          table.className = "w-full text-left text-sm";
+          // w-max prevents squeezing too many columns into the viewport; wrapper provides x-scroll.
+          table.className = "min-w-full w-max text-left text-sm";
           const thead = document.createElement("thead");
           thead.className = "sticky top-0 bg-black text-white/70";
           const hr = document.createElement("tr");
           r.columns.forEach((c) => {
             const th = document.createElement("th");
-            th.className = "py-2 px-3";
+            th.className = "whitespace-nowrap py-2 px-3";
             th.textContent = c;
             hr.appendChild(th);
           });
@@ -357,7 +361,7 @@
             tr.className = "border-t border-white/10";
             row.forEach((cell) => {
               const td = document.createElement("td");
-              td.className = "py-2 px-3 font-mono text-xs";
+              td.className = "whitespace-nowrap py-2 px-3 font-mono text-xs";
               td.textContent = cell === null ? "null" : String(cell);
               tr.appendChild(td);
             });
@@ -413,7 +417,7 @@
           tr.className = "border-t border-white/10";
           row.forEach((cell) => {
             const td = document.createElement("td");
-            td.className = "py-2 px-3 font-mono text-xs";
+            td.className = "whitespace-nowrap py-2 px-3 font-mono text-xs";
             td.textContent = cell === null ? "null" : String(cell);
             tr.appendChild(td);
           });
