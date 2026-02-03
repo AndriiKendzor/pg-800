@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 import math
 from typing import Any
 
 from django.conf import settings
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from pydantic import BaseModel
 
 from core.models import Chat, DbServer, TableEmbedding, User
 
@@ -25,15 +25,10 @@ def _cosine(a: list[float], b: list[float]) -> float:
         return -1.0
     return dot / (math.sqrt(na) * math.sqrt(nb))
 
-
-def _strip_json(text: str) -> str:
-    t = text.strip()
-    if t.startswith("```"):
-        # remove ```json ... ```
-        t = t.split("\n", 1)[1] if "\n" in t else ""
-        if t.endswith("```"):
-            t = t.rsplit("```", 1)[0]
-    return t.strip()
+class AgentReply(BaseModel):
+    answer: str
+    sql: str = ""
+    did_generate_sql: bool = False
 
 
 def retrieve_schema_context(server: DbServer, user_api_key: str, query: str, k: int = 6) -> str:
@@ -118,13 +113,22 @@ def generate_db_agent_reply(user: User, server: DbServer, session_id: str, user_
         msgs.append(HumanMessage(content=f"User: {h.user_message}\nAssistant: {h.bot_message}"))
     msgs.append(HumanMessage(content=user_message))
 
-    llm = ChatOpenAI(model=getattr(settings, "PG800_CHAT_MODEL", "gpt-4o-mini"), api_key=api_key, temperature=0.1)
-    out = llm.invoke(msgs).content
+    llm = ChatOpenAI(
+        model=getattr(settings, "PG800_CHAT_MODEL", "gpt-4o-mini"),
+        api_key=api_key,
+        temperature=0.1,
+    ).with_structured_output(AgentReply)
 
-    payload = json.loads(_strip_json(out))
-    answer = str(payload.get("answer", "")).strip()
-    sql = str(payload.get("sql", "")).strip()
-    did = bool(payload.get("did_generate_sql", bool(sql)))
+    payload = llm.invoke(msgs)
+    # payload can be AgentReply or dict depending on langchain versions
+    if isinstance(payload, AgentReply):
+        data = payload.model_dump()
+    else:
+        data = dict(payload)
+
+    answer = str(data.get("answer", "")).strip()
+    sql = str(data.get("sql", "")).strip()
+    did = bool(data.get("did_generate_sql", bool(sql)))
 
     return {"answer": answer, "sql": sql, "did_generate_sql": did}
 
