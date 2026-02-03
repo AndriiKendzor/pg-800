@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.db.models import Max
+from django.db.models import Max, Min
 from django.views.decorators.http import require_GET, require_POST
 
 from core.models import Chat
@@ -69,6 +69,15 @@ def query_detail(request, server_name: str, query_id: int):
     server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
     q = get_object_or_404(SqlQuery, id=query_id, server=server)
     return JsonResponse({"id": q.id, "name": q.name, "sql_script": q.sql_script})
+
+
+@login_required(login_url="/login/")
+@require_POST
+def query_delete(request, server_name: str, query_id: int):
+    server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
+    q = get_object_or_404(SqlQuery, id=query_id, server=server)
+    q.delete()
+    return JsonResponse({"deleted": True, "id": query_id})
 
 
 @login_required(login_url="/login/")
@@ -192,10 +201,15 @@ def chat_sessions(request, server_name: str):
     qs = (
         Chat.objects.filter(user=request.user, server=server)
         .values("session_id")
-        .annotate(last_date=Max("date"))
+        .annotate(first_date=Min("date"), last_date=Max("date"))
         .order_by("-last_date")
     )
-    items = [{"session_id": str(r["session_id"]), "title": f"Chat {i+1}"} for i, r in enumerate(qs[:200])]
+    items = []
+    for r in qs[:200]:
+        created = r.get("first_date")
+        created_local = timezone.localtime(created) if created else None
+        title = created_local.strftime("%Y-%m-%d %H:%M") if created_local else "Chat"
+        items.append({"session_id": str(r["session_id"]), "title": title})
     return JsonResponse({"items": items})
 
 
@@ -204,6 +218,14 @@ def chat_sessions(request, server_name: str):
 def chat_new(request, server_name: str):
     server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
     sid = uuid.uuid4()
+    # Create an initial empty row so the session has a creation timestamp for the tab title.
+    Chat.objects.create(
+        server=server,
+        user=request.user,
+        session_id=sid,
+        user_message="",
+        bot_message="",
+    )
     return JsonResponse({"session_id": str(sid)})
 
 
@@ -262,3 +284,11 @@ def chat_send(request, server_name: str, session_id):
     )
 
     return JsonResponse({"answer": reply.get("answer", ""), "sql": reply.get("sql", ""), "did_generate_sql": reply.get("did_generate_sql", False)})
+
+
+@login_required(login_url="/login/")
+@require_POST
+def chat_delete(request, server_name: str, session_id):
+    server = get_object_or_404(DbServer, user=request.user, server_name=server_name)
+    deleted, _ = Chat.objects.filter(user=request.user, server=server, session_id=session_id).delete()
+    return JsonResponse({"deleted": deleted})

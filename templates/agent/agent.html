@@ -37,28 +37,33 @@
 
     <div class="grid h-[calc(100vh-3.5rem)] grid-cols-[280px_1fr_360px]">
       <!-- Left sidebar: saved queries -->
-      <aside class="border-r border-white/10">
+      <aside class="flex h-full flex-col border-r border-white/10 min-h-0">
         <div class="flex h-12 items-center justify-between px-4">
           <div class="text-sm font-semibold">Saved queries</div>
           <button id="newQueryBtn" class="rounded-md border border-white/15 px-2 py-1 text-xs text-white/90 hover:border-white/30">New</button>
         </div>
         <div id="queriesList" class="scrollbar h-[calc(100%-3rem)] overflow-y-auto px-2 pb-4">
           {% for q in initial_queries %}
-            <button
-              type="button"
-              class="mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25"
+            <div
+              class="mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-black px-3 py-2 hover:border-white/25"
+              data-query-wrap="1"
               data-query-id="{{ q.id }}"
             >
-              <div class="truncate text-sm font-semibold">{{ q.name|default:"(no name)" }}</div>
-              <div class="mt-1 text-xs text-white/60">{{ q.created_at }}</div>
-            </button>
+              <button type="button" class="min-w-0 flex-1 text-left" data-query-open="1" data-query-id="{{ q.id }}">
+                <div class="truncate text-sm font-semibold">{{ q.name|default:"(no name)" }}</div>
+                <div class="mt-1 text-xs text-white/60">{{ q.created_at }}</div>
+              </button>
+              <button type="button" class="shrink-0 px-1 text-xs text-white/60 hover:text-white" data-query-del="1" data-query-id="{{ q.id }}" data-query-title="{{ q.name|default:'(no name)' }}">
+                ✕
+              </button>
+            </div>
           {% endfor %}
           <div id="queriesLoading" class="hidden px-3 py-2 text-xs text-white/60">Loading…</div>
         </div>
       </aside>
 
       <!-- Middle: editor + results -->
-      <main class="flex flex-col">
+      <main class="flex min-h-0 flex-col">
         <div class="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
           <div class="flex items-center gap-2">
             <button id="runBtn" class="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-black hover:bg-white/90">Run</button>
@@ -75,9 +80,9 @@
           </div>
         </div>
 
-        <div class="flex-1 overflow-hidden">
-          <div class="grid h-full grid-rows-[260px_1fr]">
-            <div class="border-b border-white/10 p-4">
+        <div class="flex-1 min-h-0 overflow-hidden">
+          <div class="flex h-full min-h-0 flex-col overflow-hidden">
+            <div class="h-[260px] shrink-0 border-b border-white/10 p-4">
               <textarea
                 id="sqlEditor"
                 spellcheck="false"
@@ -86,7 +91,7 @@
               ></textarea>
             </div>
 
-            <div class="scrollbar overflow-y-auto p-4" id="resultsArea">
+            <div class="scrollbar flex-1 min-h-0 overflow-y-auto p-4" id="resultsArea">
               <div id="runError" class="hidden rounded-lg border border-white/15 bg-white/5 p-3 text-sm text-red-200"></div>
               <div id="runInfo" class="mb-3 text-sm text-white/70">Results will appear here.</div>
               <div id="resultsTabs" class="mb-3 hidden flex flex-wrap gap-2"></div>
@@ -97,7 +102,7 @@
       </main>
 
       <!-- Right: chat -->
-      <aside class="border-l border-white/10">
+      <aside class="flex h-full flex-col border-l border-white/10 min-h-0">
         <div class="flex h-12 items-center justify-between gap-2 px-4">
           <div class="text-sm font-semibold">Chat</div>
           <button id="newChatBtn" class="rounded-md border border-white/15 px-2 py-1 text-xs text-white/90 hover:border-white/30">
@@ -172,6 +177,52 @@
       </div>
     </div>
 
+    <!-- Delete chat modal -->
+    <div id="delChatBackdrop" class="fixed inset-0 hidden bg-black/70"></div>
+    <div id="delChatModal" class="fixed inset-0 hidden items-center justify-center p-6">
+      <div class="w-full max-w-md rounded-2xl border border-white/15 bg-black p-6 shadow-2xl shadow-white/10">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-semibold">Delete chat?</h2>
+            <p id="delChatText" class="mt-1 text-sm text-white/70"></p>
+          </div>
+          <button type="button" class="text-white/70 hover:text-white" id="delChatCloseBtn">✕</button>
+        </div>
+
+        <div class="mt-6 flex items-center justify-end gap-3">
+          <button type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/90 hover:border-white/30" id="delChatCancelBtn">
+            Cancel
+          </button>
+          <button type="button" class="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-400" id="delChatConfirmBtn">
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete query modal -->
+    <div id="delQueryBackdrop" class="fixed inset-0 hidden bg-black/70"></div>
+    <div id="delQueryModal" class="fixed inset-0 hidden items-center justify-center p-6">
+      <div class="w-full max-w-md rounded-2xl border border-white/15 bg-black p-6 shadow-2xl shadow-white/10">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-semibold">Delete saved query?</h2>
+            <p id="delQueryText" class="mt-1 text-sm text-white/70"></p>
+          </div>
+          <button type="button" class="text-white/70 hover:text-white" id="delQueryCloseBtn">✕</button>
+        </div>
+
+        <div class="mt-6 flex items-center justify-end gap-3">
+          <button type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/90 hover:border-white/30" id="delQueryCancelBtn">
+            Cancel
+          </button>
+          <button type="button" class="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-400" id="delQueryConfirmBtn">
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+
     {{ initial_queries|json_script:"initialQueries" }}
 
     <script>
@@ -188,6 +239,15 @@
       const saveModal = document.getElementById("saveModal");
       const saveBackdrop = document.getElementById("saveBackdrop");
       const saveNameInput = document.getElementById("saveNameInput");
+
+      // Delete query modal state
+      let pendingDeleteQueryId = null;
+      let pendingDeleteQueryTitle = null;
+      const delQueryModal = document.getElementById("delQueryModal");
+      const delQueryBackdrop = document.getElementById("delQueryBackdrop");
+      const delQueryText = document.getElementById("delQueryText");
+
+      let currentLoadedQueryId = null;
 
       function getCookie(name) {
         const value = `; ${document.cookie}`;
@@ -415,6 +475,7 @@
         const data = await res.json();
         if (!res.ok) return setRunError(data.error || "Failed to load query");
         document.getElementById("sqlEditor").value = data.sql_script || "";
+        currentLoadedQueryId = String(id);
       }
 
       async function loadMoreQueries() {
@@ -427,13 +488,34 @@
         const data = await res.json();
         const list = document.getElementById("queriesList");
         (data.items || []).forEach((q) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25";
-          btn.dataset.queryId = q.id;
-          btn.innerHTML = `<div class="truncate text-sm font-semibold">${q.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${q.created_at}</div>`;
-          btn.addEventListener("click", () => loadQuery(q.id));
-          list.insertBefore(btn, document.getElementById("queriesLoading"));
+          const wrap = document.createElement("div");
+          wrap.className = "mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-black px-3 py-2 hover:border-white/25";
+          wrap.dataset.queryWrap = "1";
+          wrap.dataset.queryId = q.id;
+
+          const openBtn = document.createElement("button");
+          openBtn.type = "button";
+          openBtn.className = "min-w-0 flex-1 text-left";
+          openBtn.dataset.queryOpen = "1";
+          openBtn.dataset.queryId = q.id;
+          openBtn.innerHTML = `<div class="truncate text-sm font-semibold">${q.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${q.created_at}</div>`;
+          openBtn.addEventListener("click", () => loadQuery(q.id));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "shrink-0 px-1 text-xs text-white/60 hover:text-white";
+          delBtn.dataset.queryDel = "1";
+          delBtn.dataset.queryId = q.id;
+          delBtn.dataset.queryTitle = q.name || "(no name)";
+          delBtn.textContent = "✕";
+          delBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openDeleteQuery(q.id, q.name || "(no name)");
+          });
+
+          wrap.appendChild(openBtn);
+          wrap.appendChild(delBtn);
+          list.insertBefore(wrap, document.getElementById("queriesLoading"));
         });
         queriesCursor = data.next_cursor;
         document.getElementById("queriesLoading").classList.add("hidden");
@@ -449,8 +531,14 @@
       });
 
       // Bind existing query buttons
-      document.querySelectorAll("[data-query-id]").forEach((el) => {
+      document.querySelectorAll("[data-query-open='1']").forEach((el) => {
         el.addEventListener("click", () => loadQuery(el.dataset.queryId));
+      });
+      document.querySelectorAll("[data-query-del='1']").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openDeleteQuery(el.dataset.queryId, el.dataset.queryTitle || "(no name)");
+        });
       });
 
       // Determine initial cursor
@@ -470,27 +558,50 @@
 
       // --- Chat state ---
       let currentSessionId = null;
+      let pendingDeleteSid = null;
+      let pendingDeleteTitle = null;
+      let currentSessionHasMessages = false;
+
+      const delChatModal = document.getElementById("delChatModal");
+      const delChatBackdrop = document.getElementById("delChatBackdrop");
+      const delChatText = document.getElementById("delChatText");
 
       function renderChatTabs(items) {
         const tabs = document.getElementById("chatTabs");
         tabs.innerHTML = "";
         items.forEach((it, idx) => {
+          const wrap = document.createElement("div");
+          wrap.className = "shrink-0 flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1";
+          wrap.dataset.sid = it.session_id;
+
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "shrink-0 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/90 hover:border-white/30";
+          btn.className = "px-2 py-0.5 text-xs text-white/90";
           btn.dataset.sid = it.session_id;
           btn.textContent = it.title || `Chat ${idx + 1}`;
           btn.addEventListener("click", () => selectChat(it.session_id));
-          tabs.appendChild(btn);
+
+          const x = document.createElement("button");
+          x.type = "button";
+          x.className = "px-1 text-xs text-white/60 hover:text-white";
+          x.textContent = "✕";
+          x.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openDeleteChat(it.session_id, it.title || `Chat ${idx + 1}`);
+          });
+
+          wrap.appendChild(btn);
+          wrap.appendChild(x);
+          tabs.appendChild(wrap);
         });
         highlightActiveTab();
       }
 
       function highlightActiveTab() {
-        document.querySelectorAll("#chatTabs button").forEach((b) => {
-          const active = b.dataset.sid === currentSessionId;
-          b.classList.toggle("bg-white", active);
-          b.classList.toggle("text-black", active);
+        document.querySelectorAll("#chatTabs [data-sid]").forEach((el) => {
+          const active = el.dataset.sid === currentSessionId;
+          el.classList.toggle("bg-white/10", active);
+          el.classList.toggle("border-white/30", active);
         });
       }
 
@@ -516,6 +627,15 @@
         if (!currentSessionId && data.items && data.items.length) {
           await selectChat(data.items[0].session_id);
         }
+        if (currentSessionId && (!data.items || !data.items.find((i) => i.session_id === currentSessionId))) {
+          // deleted current session
+          currentSessionId = data.items && data.items.length ? data.items[0].session_id : null;
+          if (currentSessionId) await selectChat(currentSessionId);
+          else {
+            const box = document.getElementById("chatMessages");
+            box.innerHTML = '<div class="text-sm text-white/60">No chats. Create a new chat.</div>';
+          }
+        }
       }
 
       async function selectChat(sessionId) {
@@ -526,9 +646,16 @@
         const res = await fetch(window.location.pathname + "chat/" + sessionId + "/messages/");
         const data = await res.json();
         (data.items || []).forEach((m) => appendMsg(m.role, m.text));
+        currentSessionHasMessages = (data.items || []).length > 0;
       }
 
       async function newChat() {
+        // Don't create a new chat if the current one is still empty.
+        if (currentSessionId && !currentSessionHasMessages) {
+          const input = document.getElementById("chatInput");
+          if (input) input.focus();
+          return;
+        }
         const res = await fetch(window.location.pathname + "chat/new/", {
           method: "POST",
           headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
@@ -539,15 +666,23 @@
         const box = document.getElementById("chatMessages");
         box.innerHTML = "";
         appendMsg("assistant", "New chat started. Ask a database question.");
+        currentSessionHasMessages = false;
       }
 
       async function sendChat() {
         const input = document.getElementById("chatInput");
         const msg = (input.value || "").trim();
         if (!msg) return;
-        if (!currentSessionId) await newChat();
+        // Prefer reusing an existing session (including an empty one) before creating a new chat.
+        if (!currentSessionId) {
+          await loadSessions();
+        }
+        if (!currentSessionId) {
+          await newChat();
+        }
         input.value = "";
         appendMsg("user", msg);
+        currentSessionHasMessages = true;
 
         const sendBtn = document.getElementById("chatSendBtn");
         const sendText = document.getElementById("chatSendText");
@@ -586,6 +721,80 @@
       });
 
       loadSessions();
+
+      function openDeleteChat(sessionId, title) {
+        pendingDeleteSid = sessionId;
+        pendingDeleteTitle = title;
+        delChatText.textContent = `Delete "${title}"? This cannot be undone.`;
+        delChatModal.classList.remove("hidden");
+        delChatModal.classList.add("flex");
+        delChatBackdrop.classList.remove("hidden");
+      }
+
+      function closeDeleteChat() {
+        delChatModal.classList.add("hidden");
+        delChatModal.classList.remove("flex");
+        delChatBackdrop.classList.add("hidden");
+        pendingDeleteSid = null;
+        pendingDeleteTitle = null;
+      }
+
+      async function confirmDeleteChat() {
+        if (!pendingDeleteSid) return closeDeleteChat();
+        const res = await fetch(window.location.pathname + "chat/" + pendingDeleteSid + "/delete/", {
+          method: "POST",
+          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        });
+        await res.json().catch(() => ({}));
+        closeDeleteChat();
+        await loadSessions();
+      }
+
+      document.getElementById("delChatCloseBtn").addEventListener("click", closeDeleteChat);
+      document.getElementById("delChatCancelBtn").addEventListener("click", closeDeleteChat);
+      document.getElementById("delChatConfirmBtn").addEventListener("click", confirmDeleteChat);
+      delChatBackdrop.addEventListener("click", closeDeleteChat);
+
+      // --- Delete saved query modal ---
+      function openDeleteQuery(id, title) {
+        pendingDeleteQueryId = String(id);
+        pendingDeleteQueryTitle = title;
+        delQueryText.textContent = `Delete "${title}"? This cannot be undone.`;
+        delQueryModal.classList.remove("hidden");
+        delQueryModal.classList.add("flex");
+        delQueryBackdrop.classList.remove("hidden");
+      }
+
+      function closeDeleteQuery() {
+        delQueryModal.classList.add("hidden");
+        delQueryModal.classList.remove("flex");
+        delQueryBackdrop.classList.add("hidden");
+        pendingDeleteQueryId = null;
+        pendingDeleteQueryTitle = null;
+      }
+
+      async function confirmDeleteQuery() {
+        if (!pendingDeleteQueryId) return closeDeleteQuery();
+        await fetch(window.location.pathname + "queries/" + pendingDeleteQueryId + "/delete/", {
+          method: "POST",
+          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        }).then((r) => r.json().catch(() => ({})));
+
+        // remove from list
+        const el = document.querySelector(`[data-query-wrap='1'][data-query-id='${pendingDeleteQueryId}']`);
+        if (el) el.remove();
+        if (currentLoadedQueryId === pendingDeleteQueryId) {
+          currentLoadedQueryId = null;
+          document.getElementById("sqlEditor").value = "";
+        }
+
+        closeDeleteQuery();
+      }
+
+      document.getElementById("delQueryCloseBtn").addEventListener("click", closeDeleteQuery);
+      document.getElementById("delQueryCancelBtn").addEventListener("click", closeDeleteQuery);
+      document.getElementById("delQueryConfirmBtn").addEventListener("click", confirmDeleteQuery);
+      delQueryBackdrop.addEventListener("click", closeDeleteQuery);
 
       function openSaveModal() {
         if (!saveModal) return;
@@ -631,13 +840,34 @@
         }
 
         // prepend
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25";
-        btn.dataset.queryId = data.id;
-        btn.innerHTML = `<div class="truncate text-sm font-semibold">${data.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${data.created_at}</div>`;
-        btn.addEventListener("click", () => loadQuery(data.id));
-        document.getElementById("queriesList").prepend(btn);
+        const wrap = document.createElement("div");
+        wrap.className = "mb-1 flex w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-black px-3 py-2 hover:border-white/25";
+        wrap.dataset.queryWrap = "1";
+        wrap.dataset.queryId = data.id;
+
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "min-w-0 flex-1 text-left";
+        openBtn.dataset.queryOpen = "1";
+        openBtn.dataset.queryId = data.id;
+        openBtn.innerHTML = `<div class="truncate text-sm font-semibold">${data.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${data.created_at}</div>`;
+        openBtn.addEventListener("click", () => loadQuery(data.id));
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "shrink-0 px-1 text-xs text-white/60 hover:text-white";
+        delBtn.dataset.queryDel = "1";
+        delBtn.dataset.queryId = data.id;
+        delBtn.dataset.queryTitle = data.name || "(no name)";
+        delBtn.textContent = "✕";
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openDeleteQuery(data.id, data.name || "(no name)");
+        });
+
+        wrap.appendChild(openBtn);
+        wrap.appendChild(delBtn);
+        document.getElementById("queriesList").prepend(wrap);
 
         closeSaveModal();
       }
