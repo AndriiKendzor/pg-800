@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'core.apps.CoreConfig',
     'register.apps.RegisterConfig',
+    'agent.apps.AgentConfig',
 ]
 
 MIDDLEWARE = [

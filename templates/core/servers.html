@@ -41,15 +41,38 @@
       {% if servers %}
         <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {% for s in servers %}
-            <a href="/app/{{ s.server_name }}/" class="block rounded-xl border border-white/15 bg-black p-5 shadow-sm shadow-white/10 hover:border-white/30">
-              <div class="flex items-center justify-between gap-3">
+            <div class="rounded-xl border border-white/15 bg-black p-5 shadow-sm shadow-white/10">
+              <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <div class="truncate text-lg font-semibold">{{ s.server_name }}</div>
                   <div class="mt-1 truncate text-sm text-white/70">{{ s.host }}:{{ s.port }}/{{ s.dbname }}</div>
+                  <div class="mt-2 inline-flex items-center gap-2 text-xs text-white/60">
+                    <span class="rounded-full border border-white/15 px-2 py-0.5">embeddings: {{ s.embedding_status }}</span>
+                  </div>
                 </div>
-                <span class="text-white/60">→</span>
+                <a href="/app/{{ s.server_name }}/" class="text-white/60 hover:text-white">→</a>
               </div>
-            </a>
+
+              <div class="mt-4 flex flex-wrap gap-2">
+                <a href="/app/{{ s.server_name }}/" class="rounded-lg border border-white/15 px-3 py-2 text-sm text-white/90 hover:border-white/30">
+                  Open
+                </a>
+
+                {% if s.embedding_status == "ready" %}
+                  <a href="/app/{{ s.server_name }}/agent/" class="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-white/90">
+                    Agent
+                  </a>
+                {% else %}
+                  <button
+                    type="button"
+                    class="rounded-lg border border-white/15 px-3 py-2 text-sm text-white/50 hover:border-white/30"
+                    onclick="openAgentWarning('{{ s.embedding_status }}')"
+                  >
+                    Agent
+                  </button>
+                {% endif %}
+              </div>
+            </div>
           {% endfor %}
         </div>
       {% else %}
@@ -65,6 +88,25 @@
         </div>
       {% endif %}
     </main>
+
+    <!-- Warning modal -->
+    <div id="agentWarnBackdrop" class="fixed inset-0 hidden bg-black/70"></div>
+    <div id="agentWarnModal" class="fixed inset-0 hidden items-center justify-center p-6">
+      <div class="w-full max-w-md rounded-2xl border border-white/15 bg-black p-6 shadow-2xl shadow-white/10">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-semibold">Agent not ready</h2>
+            <p id="agentWarnText" class="mt-2 text-sm text-white/70"></p>
+          </div>
+          <button type="button" class="text-white/70 hover:text-white" onclick="closeAgentWarning()">✕</button>
+        </div>
+        <div class="mt-5 flex justify-end gap-3">
+          <button type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/90 hover:border-white/30" onclick="closeAgentWarning()">
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Modal -->
     <div id="modalBackdrop" class="fixed inset-0 hidden bg-black/70"></div>
@@ -160,6 +202,27 @@
       }
 
       backdrop.addEventListener("click", closeModal);
+    </script>
+
+    <script>
+      const warnModal = document.getElementById("agentWarnModal");
+      const warnBackdrop = document.getElementById("agentWarnBackdrop");
+      const warnText = document.getElementById("agentWarnText");
+
+      function openAgentWarning(status) {
+        warnText.textContent = `Embeddings status is "${status}". Please generate embeddings and wait until status is "ready".`;
+        warnModal.classList.remove("hidden");
+        warnModal.classList.add("flex");
+        warnBackdrop.classList.remove("hidden");
+      }
+
+      function closeAgentWarning() {
+        warnModal.classList.add("hidden");
+        warnModal.classList.remove("flex");
+        warnBackdrop.classList.add("hidden");
+      }
+
+      warnBackdrop.addEventListener("click", closeAgentWarning);
     </script>
   </body>
 </html>

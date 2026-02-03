@@ -1,0 +1,425 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent — {{ server.server_name }}</title>
+    <link rel="stylesheet" type="text/css" href="{% static 'tailwind_css/output.css' %}">
+    <style>
+      /* Nice dark scrollbars (Chrome/Edge/Safari) */
+      .scrollbar::-webkit-scrollbar { width: 10px; height: 10px; }
+      .scrollbar::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 999px; }
+      .scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 999px; border: 2px solid rgba(0,0,0,0.7); }
+      .scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.28); }
+
+      /* Firefox */
+      .scrollbar { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) rgba(255,255,255,0.06); }
+    </style>
+  </head>
+  <body class="h-screen overflow-hidden bg-black text-white">
+    <header class="flex h-14 items-center justify-between border-b border-white/10 px-4">
+      <div class="flex items-center gap-3">
+        <img src="{% static 'pg-agent-removebg-preview.png' %}" alt="pg-800" class="h-8 w-8" />
+        <div class="leading-tight">
+          <div class="text-sm text-white/70">Server</div>
+          <div class="text-sm font-semibold">{{ server.server_name }}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="/app/servers/" class="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/90 hover:border-white/30">Servers</a>
+        <form method="post" action="/logout/">
+          {% csrf_token %}
+          <button class="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/90 hover:border-white/30">Logout</button>
+        </form>
+      </div>
+    </header>
+
+    <div class="grid h-[calc(100vh-3.5rem)] grid-cols-[280px_1fr_360px]">
+      <!-- Left sidebar: saved queries -->
+      <aside class="border-r border-white/10">
+        <div class="flex h-12 items-center justify-between px-4">
+          <div class="text-sm font-semibold">Saved queries</div>
+          <button id="newQueryBtn" class="rounded-md border border-white/15 px-2 py-1 text-xs text-white/90 hover:border-white/30">New</button>
+        </div>
+        <div id="queriesList" class="scrollbar h-[calc(100%-3rem)] overflow-y-auto px-2 pb-4">
+          {% for q in initial_queries %}
+            <button
+              type="button"
+              class="mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25"
+              data-query-id="{{ q.id }}"
+            >
+              <div class="truncate text-sm font-semibold">{{ q.name|default:"(no name)" }}</div>
+              <div class="mt-1 text-xs text-white/60">{{ q.created_at }}</div>
+            </button>
+          {% endfor %}
+          <div id="queriesLoading" class="hidden px-3 py-2 text-xs text-white/60">Loading…</div>
+        </div>
+      </aside>
+
+      <!-- Middle: editor + results -->
+      <main class="flex flex-col">
+        <div class="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+          <div class="flex items-center gap-2">
+            <button id="runBtn" class="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-black hover:bg-white/90">Run</button>
+            <button id="stopBtn" class="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/90 hover:border-white/30">Stop</button>
+            <button id="saveBtn" class="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/90 hover:border-white/30">Save</button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input id="dbPassword" type="password" placeholder="DB password" class="w-52 rounded-lg border border-white/15 bg-black px-3 py-1.5 text-sm text-white outline-none focus:border-white/30" />
+            <label class="flex items-center gap-2 text-xs text-white/70">
+              <input id="rememberPw" type="checkbox" class="accent-white" checked />
+              Remember (session)
+            </label>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-hidden">
+          <div class="grid h-full grid-rows-[260px_1fr]">
+            <div class="border-b border-white/10 p-4">
+              <textarea
+                id="sqlEditor"
+                spellcheck="false"
+                class="h-full w-full resize-none rounded-xl border border-white/15 bg-black p-4 font-mono text-sm text-white outline-none focus:border-white/30"
+                placeholder="Write SQL here…"
+              ></textarea>
+            </div>
+
+            <div class="scrollbar overflow-y-auto p-4" id="resultsArea">
+              <div id="runError" class="hidden rounded-lg border border-white/15 bg-white/5 p-3 text-sm text-red-200"></div>
+              <div id="runInfo" class="mb-3 text-sm text-white/70">Results will appear here.</div>
+              <div id="resultsTabs" class="mb-3 hidden flex flex-wrap gap-2"></div>
+              <div id="results"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right: chat placeholder -->
+      <aside class="border-l border-white/10">
+        <div class="flex h-12 items-center justify-between px-4">
+          <div class="text-sm font-semibold">Chat</div>
+          <div class="text-xs text-white/50">coming soon</div>
+        </div>
+        <div class="h-[calc(100%-3rem)] p-4">
+          <div class="rounded-xl border border-white/15 bg-black p-4 text-sm text-white/70">
+            Chat UI placeholder. We’ll add functionality later.
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    {{ initial_queries|json_script:"initialQueries" }}
+
+    <script>
+      const serverName = "{{ server.server_name }}";
+      let queriesCursor = null;
+      let queriesLoading = false;
+
+      let currentRunId = null;
+      let currentResults = [];
+      let currentAbort = null;
+
+      function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(";").shift();
+      }
+
+      function setRunError(msg) {
+        const el = document.getElementById("runError");
+        if (!msg) {
+          el.classList.add("hidden");
+          el.textContent = "";
+          return;
+        }
+        el.classList.remove("hidden");
+        el.textContent = msg;
+      }
+
+      function renderResults(results) {
+        const container = document.getElementById("results");
+        const tabs = document.getElementById("resultsTabs");
+        container.innerHTML = "";
+        tabs.innerHTML = "";
+        if (!results || results.length === 0) {
+          document.getElementById("runInfo").textContent = "No results.";
+          tabs.classList.add("hidden");
+          return;
+        }
+        document.getElementById("runInfo").textContent = "";
+
+        // Tabs: only for table results. Messages render above as-is.
+        const tableResults = results
+          .map((r, idx) => ({ r, idx }))
+          .filter((x) => x.r.type === "table");
+
+        let activeIdx = tableResults.length ? tableResults[0].idx : null;
+        if (tableResults.length > 1) tabs.classList.remove("hidden");
+        else tabs.classList.add("hidden");
+
+        function setActive(id) {
+          activeIdx = id;
+          document.querySelectorAll("[data-result-block='1']").forEach((el) => {
+            el.classList.toggle("hidden", Number(el.dataset.idx) !== activeIdx);
+          });
+          document.querySelectorAll("[data-result-tab='1']").forEach((el) => {
+            el.classList.toggle("bg-white", Number(el.dataset.idx) === activeIdx);
+            el.classList.toggle("text-black", Number(el.dataset.idx) === activeIdx);
+            el.classList.toggle("border-white/20", Number(el.dataset.idx) === activeIdx);
+            el.classList.toggle("border-white/15", Number(el.dataset.idx) !== activeIdx);
+            el.classList.toggle("text-white/90", Number(el.dataset.idx) !== activeIdx);
+          });
+        }
+
+        if (tableResults.length > 1) {
+          tableResults.forEach((x, t) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.resultTab = "1";
+            btn.dataset.idx = x.idx;
+            btn.className = "rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/90 hover:border-white/30";
+            btn.textContent = `Result #${t + 1}`;
+            btn.addEventListener("click", () => setActive(x.idx));
+            tabs.appendChild(btn);
+          });
+        }
+
+        results.forEach((r, idx) => {
+          if (r.type === "message") {
+            const div = document.createElement("div");
+            div.className = "mb-4 rounded-xl border border-white/15 bg-black p-4 text-sm text-white/80";
+            div.textContent = `Statement executed. Rowcount: ${r.rowcount}`;
+            container.appendChild(div);
+            return;
+          }
+
+          const block = document.createElement("div");
+          block.className = "mb-6 rounded-xl border border-white/15 bg-black";
+          block.dataset.idx = idx;
+          block.dataset.resultBlock = "1";
+          block.dataset.offset = r.rows.length;
+          block.dataset.hasMore = r.has_more ? "1" : "0";
+
+          const header = document.createElement("div");
+          header.className = "flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3";
+          header.innerHTML = `<div class="text-sm font-semibold">Result #${idx + 1}</div><div class="text-xs text-white/60">${r.rows.length} rows loaded</div>`;
+
+          const tableWrap = document.createElement("div");
+          tableWrap.className = "scrollbar max-h-96 overflow-auto";
+
+          const table = document.createElement("table");
+          table.className = "w-full text-left text-sm";
+          const thead = document.createElement("thead");
+          thead.className = "sticky top-0 bg-black text-white/70";
+          const hr = document.createElement("tr");
+          r.columns.forEach((c) => {
+            const th = document.createElement("th");
+            th.className = "py-2 px-3";
+            th.textContent = c;
+            hr.appendChild(th);
+          });
+          thead.appendChild(hr);
+
+          const tbody = document.createElement("tbody");
+          tbody.className = "text-white/90";
+          r.rows.forEach((row) => {
+            const tr = document.createElement("tr");
+            tr.className = "border-t border-white/10";
+            row.forEach((cell) => {
+              const td = document.createElement("td");
+              td.className = "py-2 px-3 font-mono text-xs";
+              td.textContent = cell === null ? "null" : String(cell);
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+
+          table.appendChild(thead);
+          table.appendChild(tbody);
+          tableWrap.appendChild(table);
+
+          const footer = document.createElement("div");
+          footer.className = "border-t border-white/10 px-4 py-2 text-xs text-white/60";
+          footer.textContent = r.has_more ? "Scroll to load more…" : "End of results.";
+
+          tableWrap.addEventListener("scroll", async () => {
+            if (block.dataset.hasMore !== "1") return;
+            const nearBottom = tableWrap.scrollTop + tableWrap.clientHeight >= tableWrap.scrollHeight - 40;
+            if (!nearBottom) return;
+            await fetchMoreRows(block, tbody, header);
+          });
+
+          block.appendChild(header);
+          block.appendChild(tableWrap);
+          block.appendChild(footer);
+          container.appendChild(block);
+        });
+
+        // Initialize tab state
+        if (activeIdx !== null) setActive(activeIdx);
+      }
+
+      async function fetchMoreRows(block, tbody, header) {
+        const idx = Number(block.dataset.idx);
+        const offset = Number(block.dataset.offset);
+        if (!currentRunId) return;
+        block.dataset.hasMore = "0"; // lock while loading
+
+        const url = new URL(window.location.origin + window.location.pathname + "fetch/");
+        url.searchParams.set("run_id", currentRunId);
+        url.searchParams.set("idx", String(idx));
+        url.searchParams.set("offset", String(offset));
+        url.searchParams.set("limit", "50");
+
+        const res = await fetch(url.toString());
+        const data = await res.json();
+        if (data.error) {
+          setRunError(data.error);
+          return;
+        }
+
+        data.rows.forEach((row) => {
+          const tr = document.createElement("tr");
+          tr.className = "border-t border-white/10";
+          row.forEach((cell) => {
+            const td = document.createElement("td");
+            td.className = "py-2 px-3 font-mono text-xs";
+            td.textContent = cell === null ? "null" : String(cell);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+
+        const newOffset = offset + data.rows.length;
+        block.dataset.offset = String(newOffset);
+        block.dataset.hasMore = data.has_more ? "1" : "0";
+        header.querySelector("div:last-child").textContent = `${newOffset} rows loaded`;
+      }
+
+      async function runSql() {
+        setRunError("");
+        const sql = document.getElementById("sqlEditor").value;
+        const pw = document.getElementById("dbPassword").value;
+        const remember = document.getElementById("rememberPw").checked ? "1" : "0";
+
+        if (currentAbort) currentAbort.abort();
+        currentAbort = new AbortController();
+
+        const form = new FormData();
+        form.set("sql_script", sql);
+        if (pw) form.set("db_password", pw);
+        form.set("remember_password", remember);
+
+        try {
+          const res = await fetch(window.location.pathname + "run/", {
+            method: "POST",
+            body: form,
+            headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+            signal: currentAbort.signal,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed");
+          currentRunId = data.run_id;
+          currentResults = data.results || [];
+          renderResults(currentResults);
+        } catch (e) {
+          if (e.name === "AbortError") {
+            setRunError("Stopped.");
+            return;
+          }
+          setRunError(e.message || String(e));
+        }
+      }
+
+      async function saveSql() {
+        setRunError("");
+        const sql = document.getElementById("sqlEditor").value.trim();
+        if (!sql) return setRunError("Nothing to save.");
+        const name = prompt("Query name (optional):") || "";
+
+        const form = new FormData();
+        form.set("name", name);
+        form.set("sql_script", sql);
+
+        const res = await fetch(window.location.pathname + "save/", {
+          method: "POST",
+          body: form,
+          headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        });
+        const data = await res.json();
+        if (!res.ok) return setRunError(data.error || "Failed to save");
+
+        // prepend
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25";
+        btn.dataset.queryId = data.id;
+        btn.innerHTML = `<div class="truncate text-sm font-semibold">${data.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${data.created_at}</div>`;
+        btn.addEventListener("click", () => loadQuery(data.id));
+        document.getElementById("queriesList").prepend(btn);
+      }
+
+      async function loadQuery(id) {
+        setRunError("");
+        const res = await fetch(window.location.pathname + "queries/" + id + "/");
+        const data = await res.json();
+        if (!res.ok) return setRunError(data.error || "Failed to load query");
+        document.getElementById("sqlEditor").value = data.sql_script || "";
+      }
+
+      async function loadMoreQueries() {
+        if (queriesLoading) return;
+        queriesLoading = true;
+        document.getElementById("queriesLoading").classList.remove("hidden");
+        const url = new URL(window.location.origin + window.location.pathname + "queries/");
+        if (queriesCursor) url.searchParams.set("cursor", queriesCursor);
+        const res = await fetch(url.toString());
+        const data = await res.json();
+        const list = document.getElementById("queriesList");
+        (data.items || []).forEach((q) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mb-1 w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-left hover:border-white/25";
+          btn.dataset.queryId = q.id;
+          btn.innerHTML = `<div class="truncate text-sm font-semibold">${q.name || "(no name)"}</div><div class="mt-1 text-xs text-white/60">${q.created_at}</div>`;
+          btn.addEventListener("click", () => loadQuery(q.id));
+          list.insertBefore(btn, document.getElementById("queriesLoading"));
+        });
+        queriesCursor = data.next_cursor;
+        document.getElementById("queriesLoading").classList.add("hidden");
+        queriesLoading = false;
+      }
+
+      // Sidebar lazy load
+      const qList = document.getElementById("queriesList");
+      qList.addEventListener("scroll", () => {
+        if (!queriesCursor) return;
+        const nearBottom = qList.scrollTop + qList.clientHeight >= qList.scrollHeight - 60;
+        if (nearBottom) loadMoreQueries();
+      });
+
+      // Bind existing query buttons
+      document.querySelectorAll("[data-query-id]").forEach((el) => {
+        el.addEventListener("click", () => loadQuery(el.dataset.queryId));
+      });
+
+      // Determine initial cursor
+      try {
+        const initial = JSON.parse(document.getElementById("initialQueries").textContent);
+        if (initial && initial.length) queriesCursor = initial[initial.length - 1].id;
+      } catch (e) {}
+
+      document.getElementById("runBtn").addEventListener("click", runSql);
+      document.getElementById("stopBtn").addEventListener("click", () => {
+        if (currentAbort) currentAbort.abort();
+      });
+      document.getElementById("saveBtn").addEventListener("click", saveSql);
+      document.getElementById("newQueryBtn").addEventListener("click", () => {
+        document.getElementById("sqlEditor").value = "";
+      });
+    </script>
+  </body>
+</html>
+

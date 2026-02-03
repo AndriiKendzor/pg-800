@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
+from django.utils import timezone
 
 from .crypto import decrypt_str, encrypt_str
 
@@ -131,14 +132,16 @@ class SqlQuery(models.Model):
       - id, sql_script, server_id
     """
 
+    name = models.CharField(max_length=120, blank=True, default="")
     sql_script = models.TextField()
     server = models.ForeignKey("core.DbServer", on_delete=models.CASCADE, related_name="sql_queries")
+    created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         db_table = "sql_queries"
 
     def __str__(self) -> str:
-        return f"SqlQuery({self.id})"
+        return self.name or f"SqlQuery({self.id})"
 
 
 class Chat(models.Model):
