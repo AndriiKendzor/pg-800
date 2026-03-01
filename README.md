@@ -31,7 +31,7 @@ Save generated queries and AI conversations for future reference.
 
 
 ## Requirements
-- Python (recommended: 3.11+)
+- Python (recommended: 3.12+)
 - Node.js (recommended: 18+; used only for Tailwind)
 
 ## Quick start (Windows)
